@@ -1,0 +1,3 @@
+[console_scripts]
+jarvis = jarvis.cli:main
+jarvis-gui = jarvis.gui.app:main

@@ -1,0 +1,17 @@
+{
+  "name": "Jarvis",
+  "short_name": "Jarvis",
+  "description": "Assistant IA personnel local",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#00adb5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/app/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

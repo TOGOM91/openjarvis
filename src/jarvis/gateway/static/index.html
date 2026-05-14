@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Jarvis</title>
+<style>
+:root {
+  --bg:#1a1a2e; --bg2:#16213e; --primary:#00adb5;
+  --text:#eaeaea; --muted:#888; --ok:#4caf50; --err:#f44336;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--bg2);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #222}
+header h1{font-size:18px;font-weight:600}
+#status{font-size:12px;color:var(--muted)}
+#status.ok{color:var(--ok)} #status.err{color:var(--err)}
+main{flex:1;overflow-y:auto;padding:12px 16px;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:10px}
+.bubble{padding:10px 14px;border-radius:12px;line-height:1.5;word-break:break-word;max-width:90%;white-space:pre-wrap}
+.bubble.user{background:var(--primary);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.bubble.agent{background:var(--bg2);border-bottom-left-radius:4px}
+.bubble.err{background:var(--err);color:#fff}
+.actions{font-size:11px;color:var(--muted);margin-top:6px;border-top:1px solid #333;padding-top:6px}
+.actions span{display:block;margin:2px 0}
+footer{background:var(--bg2);padding:10px 12px;border-top:1px solid #222;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;background:var(--bg);color:var(--text);border:1px solid #333;border-radius:8px;padding:10px;font-size:16px;resize:none;max-height:120px;min-height:44px;font-family:inherit}
+textarea:focus{outline:1px solid var(--primary)}
+button{background:var(--primary);color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:18px;cursor:pointer;min-height:44px;min-width:44px;transition:background .15s}
+button:active{filter:brightness(1.2)} button:disabled{background:#444;cursor:not-allowed}
+button.mic.rec{background:var(--err);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+#settings{position:fixed;top:52px;right:8px;background:var(--bg2);border:1px solid #333;border-radius:10px;padding:14px;display:none;z-index:999;min-width:240px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#settings.open{display:block}
+#settings label{display:block;font-size:13px;margin:8px 0 2px}
+#settings input{width:100%;background:var(--bg);color:var(--text);border:1px solid #333;border-radius:6px;padding:7px 10px;font-size:14px}
+.tog{font-size:22px;background:transparent;padding:2px 8px}
+.confirm-box{background:var(--bg2);border:1px solid var(--primary);border-radius:10px;padding:12px;font-size:13px}
+.confirm-box h3{color:var(--primary);margin-bottom:6px}
+.confirm-box pre{background:var(--bg);padding:6px;border-radius:6px;overflow:auto;max-height:100px}
+.confirm-btns{display:flex;gap:8px;margin-top:10px}
+.confirm-btns button{flex:1;font-size:14px}
+.confirm-btns .rej{background:#c62828}
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Jarvis</h1>
+  <div style="display:flex;align-items:center;gap:8px">
+    <span id="status">● …</span>
+    <button class="tog" onclick="toggleSettings()">⚙️</button>
+  </div>
+</header>
+
+<div id="settings">
+  <label>URL serveur</label>
+  <input id="cfg-url" type="url" placeholder="http://100.x.y.z:8000">
+  <label>Token Bearer</label>
+  <input id="cfg-token" type="password" placeholder="ton secret">
+  <label style="margin-top:10px;display:flex;align-items:center;gap:6px">
+    <input type="checkbox" id="cfg-tts"> Lire les réponses (TTS)
+  </label>
+  <button style="margin-top:10px;width:100%;font-size:14px" onclick="saveSettings()">💾 Sauvegarder</button>
+</div>
+
+<main id="chat"></main>
+
+<footer>
+  <textarea id="inp" placeholder="Dis-moi ce que tu veux faire…" rows="1"
+    onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}"
+    oninput="autoResize(this)"></textarea>
+  <button id="mic-btn" class="mic" onclick="toggleMic()" title="Dicter">🎤</button>
+  <button id="send-btn" onclick="send()" title="Envoyer">▶</button>
+</footer>
+
+<script>
+// ── Config ──────────────────────────────────────────────────────────────────
+let CFG = {
+  url: localStorage.getItem('jarvis_url') || '',
+  token: localStorage.getItem('jarvis_token') || '',
+  tts: localStorage.getItem('jarvis_tts') === '1',
+};
+let SESSION_ID = null;
+let pendingResumeToken = null;
+
+function loadSettings() {
+  document.getElementById('cfg-url').value = CFG.url;
+  document.getElementById('cfg-token').value = CFG.token;
+  document.getElementById('cfg-tts').checked = CFG.tts;
+}
+function saveSettings() {
+  CFG.url = document.getElementById('cfg-url').value.trim().replace(/\/$/,'');
+  CFG.token = document.getElementById('cfg-token').value.trim();
+  CFG.tts = document.getElementById('cfg-tts').checked;
+  localStorage.setItem('jarvis_url', CFG.url);
+  localStorage.setItem('jarvis_token', CFG.token);
+  localStorage.setItem('jarvis_tts', CFG.tts ? '1' : '0');
+  toggleSettings();
+  checkHealth();
+}
+function toggleSettings() {
+  document.getElementById('settings').classList.toggle('open');
+  loadSettings();
+}
+// Ferme settings si clic ailleurs
+document.addEventListener('click', e => {
+  const s = document.getElementById('settings');
+  if (s.classList.contains('open') && !s.contains(e.target) && !e.target.closest('.tog')) {
+    s.classList.remove('open');
+  }
+});
+
+// ── Headers ─────────────────────────────────────────────────────────────────
+function headers(extra = {}) {
+  const h = { 'Content-Type': 'application/json', ...extra };
+  if (CFG.token) h['Authorization'] = 'Bearer ' + CFG.token;
+  return h;
+}
+
+// ── Health ───────────────────────────────────────────────────────────────────
+async function checkHealth() {
+  const el = document.getElementById('status');
+  if (!CFG.url) { el.textContent = '● non configuré'; el.className = 'err'; return; }
+  try {
+    const r = await fetch(CFG.url + '/health', { headers: headers({'Content-Type': undefined}) });
+    const d = await r.json();
+    const ok = d.status === 'ok' && d.llm_available;
+    el.textContent = ok ? '● OK' : '● LLM KO';
+    el.className = ok ? 'ok' : 'err';
+  } catch {
+    el.textContent = '● offline'; el.className = 'err';
+  }
+}
+setInterval(checkHealth, 15000);
+setTimeout(checkHealth, 500);
+
+// ── Chat ─────────────────────────────────────────────────────────────────────
+function bubble(text, cls) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'bubble ' + cls;
+  div.textContent = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function addAgentBubble(finalAnswer, actions) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'bubble agent';
+  div.textContent = finalAnswer || '(pas de réponse)';
+  if (actions && actions.length > 0) {
+    const acts = document.createElement('div');
+    acts.className = 'actions';
+    actions.forEach(a => {
+      const sp = document.createElement('span');
+      sp.textContent = (a.success ? '✓ ' : '✗ ') + a.tool + (a.summary ? ' — ' + a.summary.slice(0, 80) : '');
+      acts.appendChild(sp);
+    });
+    div.appendChild(acts);
+  }
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+async function send() {
+  const inp = document.getElementById('inp');
+  const intent = inp.value.trim();
+  if (!intent) return;
+  if (!CFG.url) { bubble('Configure le serveur via ⚙️ d\'abord.', 'err'); return; }
+
+  inp.value = '';
+  autoResize(inp);
+  bubble(intent, 'user');
+
+  document.getElementById('send-btn').disabled = true;
+  const pending = bubble('⏳ En cours…', 'agent pending');
+
+  try {
+    const body = { intent, max_iterations: 5 };
+    if (SESSION_ID) body.session_id = SESSION_ID;
+
+    const r = await fetch(CFG.url + '/chat', {
+      method: 'POST', headers: headers(), body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || JSON.stringify(d));
+    pending.remove();
+
+    SESSION_ID = d.session_id;
+
+    if (d.status === 'confirmation_required') {
+      showConfirmation(d);
+    } else {
+      addAgentBubble(d.final_answer, d.actions);
+      if (d.errors && d.errors.length > 0) {
+        bubble('Erreurs : ' + d.errors.join(' | '), 'err');
+      }
+      if (CFG.tts && d.final_answer) speakText(d.final_answer);
+    }
+  } catch (e) {
+    pending.remove();
+    bubble('Erreur : ' + e.message, 'err');
+  } finally {
+    document.getElementById('send-btn').disabled = false;
+  }
+}
+
+// ── Confirmation ─────────────────────────────────────────────────────────────
+function showConfirmation(data) {
+  const chat = document.getElementById('chat');
+  const box = document.createElement('div');
+  box.className = 'confirm-box';
+  const c = data.confirmation || {};
+  box.innerHTML = `
+    <h3>⚠️ Confirmation requise</h3>
+    <p>Tool : <strong>${c.tool || '?'}</strong></p>
+    <p>Raison : ${c.reason || ''}</p>
+    <pre>${JSON.stringify(c.arguments || {}, null, 2)}</pre>
+    <div class="confirm-btns">
+      <button onclick="confirm_('accepted','${data.resume_token}',this.closest('.confirm-box'))">✅ Accepter</button>
+      <button class="rej" onclick="confirm_('rejected','${data.resume_token}',this.closest('.confirm-box'))">❌ Refuser</button>
+    </div>`;
+  chat.appendChild(box);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function confirm_(decision, resumeToken, boxEl) {
+  boxEl.remove();
+  const pending = bubble('⏳ Reprise…', 'agent pending');
+  try {
+    const r = await fetch(CFG.url + '/chat/confirm', {
+      method: 'POST', headers: headers(),
+      body: JSON.stringify({ resume_token: resumeToken, decision })
+    });
+    const d = await r.json();
+    pending.remove();
+    if (d.status === 'confirmation_required') {
+      showConfirmation(d);
+    } else {
+      addAgentBubble(d.final_answer, d.actions);
+      if (CFG.tts && d.final_answer) speakText(d.final_answer);
+    }
+  } catch (e) {
+    pending.remove();
+    bubble('Erreur confirmation : ' + e.message, 'err');
+  }
+}
+
+// ── Micro / STT ───────────────────────────────────────────────────────────────
+let mediaRecorder = null;
+let recordChunks = [];
+let isRecording = false;
+
+async function toggleMic() {
+  if (isRecording) {
+    mediaRecorder && mediaRecorder.stop();
+  } else {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = e => recordChunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(recordChunks, { type: 'audio/webm' });
+        const btn = document.getElementById('mic-btn');
+        btn.textContent = '⏳';
+        try {
+          const fd = new FormData();
+          fd.append('audio', blob, 'audio.webm');
+          const h = {};
+          if (CFG.token) h['Authorization'] = 'Bearer ' + CFG.token;
+          const r = await fetch(CFG.url + '/voice/transcribe', { method: 'POST', headers: h, body: fd });
+          if (r.status === 503) { bubble('STT non activé côté serveur (voir README).', 'err'); }
+          else {
+            const d = await r.json();
+            if (d.text) {
+              const inp = document.getElementById('inp');
+              inp.value = (inp.value.trim() + ' ' + d.text).trim();
+              autoResize(inp);
+            }
+          }
+        } catch(e) { bubble('Erreur STT : ' + e.message, 'err'); }
+        btn.textContent = '🎤';
+        btn.classList.remove('rec');
+        isRecording = false;
+      };
+      mediaRecorder.start();
+      isRecording = true;
+      const btn = document.getElementById('mic-btn');
+      btn.classList.add('rec');
+      btn.textContent = '⏹';
+    } catch(e) {
+      bubble('Micro inaccessible : ' + e.message, 'err');
+    }
+  }
+}
+
+// ── TTS ───────────────────────────────────────────────────────────────────────
+async function speakText(text) {
+  try {
+    const h = { 'Content-Type': 'application/json' };
+    if (CFG.token) h['Authorization'] = 'Bearer ' + CFG.token;
+    const r = await fetch(CFG.url + '/voice/synthesize', {
+      method: 'POST', headers: h,
+      body: JSON.stringify({ text: text.slice(0, 1000) })
+    });
+    if (!r.ok) return;
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.play();
+  } catch {}
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+</script>
+</body>
+</html>

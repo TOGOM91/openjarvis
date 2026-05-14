@@ -1,0 +1,48 @@
+Metadata-Version: 2.4
+Name: jarvis
+Version: 0.1.0
+Summary: Personal AI Operating System — local-first, tool-centric
+Requires-Python: >=3.11
+Requires-Dist: pydantic>=2.6
+Requires-Dist: pydantic-settings>=2.2
+Requires-Dist: pyyaml>=6.0
+Requires-Dist: httpx>=0.27
+Requires-Dist: websockets>=12.0
+Requires-Dist: langgraph>=0.2
+Requires-Dist: fastapi>=0.110
+Requires-Dist: uvicorn[standard]>=0.27
+Requires-Dist: python-multipart>=0.0.9
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: pytest-cov>=4.1; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.23; extra == "dev"
+Requires-Dist: freezegun>=1.4; extra == "dev"
+Requires-Dist: respx>=0.21; extra == "dev"
+Provides-Extra: memory
+Requires-Dist: chromadb>=0.5; extra == "memory"
+Provides-Extra: browser
+Requires-Dist: playwright>=1.40; extra == "browser"
+Provides-Extra: desktop
+Requires-Dist: pyautogui>=0.9.54; extra == "desktop"
+Requires-Dist: pillow>=10.0; extra == "desktop"
+Provides-Extra: vision
+Requires-Dist: opencv-python-headless>=4.8; extra == "vision"
+Requires-Dist: pillow>=10.0; extra == "vision"
+Provides-Extra: voice
+Requires-Dist: faster-whisper>=1.0; extra == "voice"
+Requires-Dist: edge-tts>=6.1; extra == "voice"
+Requires-Dist: sounddevice>=0.4; extra == "voice"
+Requires-Dist: numpy>=1.24; extra == "voice"
+Provides-Extra: all
+Requires-Dist: chromadb>=0.5; extra == "all"
+Requires-Dist: playwright>=1.40; extra == "all"
+Requires-Dist: pyautogui>=0.9.54; extra == "all"
+Requires-Dist: pillow>=10.0; extra == "all"
+Requires-Dist: opencv-python-headless>=4.8; extra == "all"
+Requires-Dist: PySide6>=6.6; extra == "all"
+Requires-Dist: qasync>=0.27; extra == "all"
+Requires-Dist: faster-whisper>=1.0; extra == "all"
+Requires-Dist: edge-tts>=6.1; extra == "all"
+Provides-Extra: gui
+Requires-Dist: PySide6>=6.6; extra == "gui"
+Requires-Dist: qasync>=0.27; extra == "gui"

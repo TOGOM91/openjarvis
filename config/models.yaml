@@ -1,0 +1,95 @@
+# ============================================================================
+# Jarvis — politique de routage multi-modèle
+# ============================================================================
+# Chaque type de tâche déclare :
+#   - preferred : le modèle utilisé par défaut
+#   - fallbacks : liste ordonnée de replis si le préféré est indisponible
+#   - options   : valeurs par défaut de GenerationOptions pour cette tâche
+#
+# Le routeur va essayer preferred puis chaque fallback dans l'ordre jusqu'à
+# obtenir une réponse. Si tous échouent, LLMUnavailable est levé avec la
+# liste complète des tentatives.
+#
+# Tous les noms de modèles doivent correspondre à ce qui est installé via
+# Ollama (cf. `ollama list`).
+# ============================================================================
+
+# Modèle utilisé si le TaskType demandé n'a pas de politique explicite.
+default_model: qwen3:4b
+
+tasks:
+
+  planning:
+    # Décomposition d'un intent en plan d'actions — demande du raisonnement.
+    # Température basse pour rester déterministe ; max_tokens généreux pour
+    # les plans longs.
+    preferred: qwen3:4b
+    fallbacks:
+      - qwen3:8b
+      - qwen3:4b
+    options:
+      temperature: 0.2
+      max_tokens: 2048
+
+  fast_react:
+    # Réponses courtes, faible latence (réactions, classification, routing
+    # interne). On privilégie un petit modèle.
+    preferred: qwen3:4b
+    fallbacks:
+      - qwen3:8b
+    options:
+      temperature: 0.3
+      max_tokens: 512
+
+  code:
+    # Génération et compréhension de code.
+    preferred: deepseek-coder:6.7b
+    fallbacks:
+      - qwen3:14b
+      - qwen3:8b
+    options:
+      temperature: 0.1
+      max_tokens: 4096
+
+  vision:
+    # Compréhension d'images (screenshots, captures écran, OCR enrichi).
+    preferred: qwen2-vl:7b
+    fallbacks: []
+    options:
+      temperature: 0.2
+      max_tokens: 1024
+
+  summarization:
+    # Résumés de documents, conversations, résultats.
+    preferred: qwen3:8b
+    fallbacks:
+      - qwen3:4b
+    options:
+      temperature: 0.3
+      max_tokens: 1024
+
+  critic:
+    # Évaluation du résultat d'une étape (vérification). Idéalement *différent*
+    # du planner pour éviter le biais d'auto-validation, mais au MVP on peut
+    # accepter le même modèle.
+    preferred: qwen3:14b
+    fallbacks:
+      - qwen3:8b
+    options:
+      temperature: 0.0  # le plus déterministe possible
+      max_tokens: 512
+
+  embedding:
+    # Embeddings pour la mémoire sémantique (RAG).
+    preferred: nomic-embed-text
+    fallbacks: []
+    options: {}
+
+  chat:
+    # Conversation générique sans intent particulier.
+    preferred: qwen3:4b
+    fallbacks:
+      - qwen3:8b
+    options:
+      temperature: 0.7
+      max_tokens: 1024

@@ -1,0 +1,121 @@
+# ============================================================================
+# Jarvis — politique de permissions par défaut
+# ============================================================================
+# Modèle : scopes nommés. Chaque tool L3 déclare les scopes qu'il requiert.
+# Une "session" possède un ensemble de scopes. Si un scope requis n'est pas
+# présent, l'action est refusée par permissions.check().
+#
+# Les "rôles" sont juste des bundles de scopes (sucre syntaxique). Une session
+# concrète peut combiner plusieurs rôles + des élévations temporaires.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Définition des scopes — purement déclarative (documentation + validation)
+# ----------------------------------------------------------------------------
+# Chaque scope a une description ; "dangerous: true" force la confirmation user
+# pour tout tool qui le requiert, même si la session le possède déjà.
+scopes:
+  fs.read:
+    description: Lire des fichiers depuis le workspace ou les chemins autorisés
+    dangerous: false
+  fs.write:
+    description: Écrire/modifier des fichiers dans le workspace
+    dangerous: true
+  fs.delete:
+    description: Supprimer des fichiers
+    dangerous: true
+  shell.exec:
+    description: Exécuter des commandes shell (avec whitelist)
+    dangerous: true
+  browser.read:
+    description: Naviguer et lire le contenu de pages web
+    dangerous: false
+  browser.write:
+    description: Cliquer, remplir des formulaires, soumettre
+    dangerous: true
+  desktop.observe:
+    description: Capture d'écran, OCR, lecture de l'arbre d'accessibilité
+    dangerous: false
+  desktop.control:
+    description: Contrôler clavier/souris, focus de fenêtres
+    dangerous: true
+  memory.read:
+    description: Lire la mémoire (working, episodic, semantic)
+    dangerous: false
+  memory.write:
+    description: Écrire en mémoire long terme
+    dangerous: false
+  memory.delete:
+    description: Supprimer des entrées mémoire
+    dangerous: true
+  net.read:
+    description: Lire des URLs HTTP/HTTPS (GET seul)
+    dangerous: false
+  python.exec:
+    description: Exécuter du code Python dans un subprocess isolé
+    dangerous: true
+
+# ----------------------------------------------------------------------------
+# Rôles — bundles de scopes
+# ----------------------------------------------------------------------------
+roles:
+  reader:
+    # Rôle minimal : lecture pure, aucune action à effet de bord
+    scopes:
+      - fs.read
+      - browser.read
+      - desktop.observe
+      - memory.read
+      - net.read
+  default:
+    # Session standard de l'utilisateur. Pas de desktop control par défaut.
+    scopes:
+      - fs.read
+      - fs.write
+      - browser.read
+      - desktop.observe
+      - memory.read
+      - memory.write
+      - net.read
+      - shell.exec
+      - python.exec
+  power:
+    # Élévation manuelle nécessaire pour atteindre ce niveau
+    scopes:
+      - fs.read
+      - fs.write
+      - fs.delete
+      - shell.exec
+      - python.exec
+      - browser.read
+      - browser.write
+      - desktop.observe
+      - desktop.control
+      - memory.read
+      - memory.write
+      - memory.delete
+      - net.read
+
+# ----------------------------------------------------------------------------
+# Politique par défaut de l'orchestrateur au démarrage
+# ----------------------------------------------------------------------------
+default_session:
+  role: default
+  # Durée max d'une élévation temporaire (secondes)
+  max_elevation_duration_s: 1800
+
+# ----------------------------------------------------------------------------
+# Scopes interdits en contexte REMOTE
+# ----------------------------------------------------------------------------
+# Ces scopes sont automatiquement filtrés quand la requête vient d'une IP non
+# locale (LAN, Tailscale, internet…). L'idée : un attaquant qui obtient un
+# token API ne doit pas pouvoir contrôler la machine physique ou exécuter
+# du shell arbitraire à distance.
+#
+# Pour utiliser ces scopes en remote malgré tout, il faut une élévation
+# explicite côté UI locale (futur mécanisme — pour l'instant, accès local
+# uniquement).
+remote_blocked_scopes:
+  - desktop.control
+  - shell.exec
+  - python.exec

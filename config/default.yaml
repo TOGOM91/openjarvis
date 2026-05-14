@@ -1,0 +1,99 @@
+# ============================================================================
+# Jarvis — configuration par défaut
+# ============================================================================
+# Tout ce qui est dans ce fichier peut être surchargé par variable d'env
+# (préfixe JARVIS__, séparateur __ pour les niveaux imbriqués).
+# Exemple : JARVIS__SYSTEM__WORKSPACE=/chemin/perso
+# ============================================================================
+
+system:
+  name: jarvis
+  # Répertoire racine où l'agent a le droit d'écrire par défaut.
+  # Tous les chemins relatifs des tools fs sont résolus sous ce dossier.
+  workspace: ~/.jarvis/workspace
+  # Dossier des données système (audit, mémoire, checkpoints).
+  data_dir: ~/.jarvis/data
+  # Niveau de log Python (DEBUG, INFO, WARNING, ERROR).
+  log_level: INFO
+
+audit:
+  # Le journal d'audit (JSONL append-only) — voir audit.py
+  enabled: true
+  # Chemin relatif à data_dir
+  path: audit/actions.jsonl
+  # Rotation : taille max d'un fichier avant rotation (en MB)
+  rotation_size_mb: 100
+
+orchestrator:
+  # Nombre maximal d'itérations de la boucle replan avant abandon
+  max_iterations: 5
+  # Timeout global d'un cycle complet (perceive→remember) en secondes
+  cycle_timeout_s: 300
+
+sandbox:
+  # Timeout par défaut pour les commandes shell, en secondes
+  shell_timeout_s: 30
+  # Mémoire max par subprocess sandboxé, en MB (0 = pas de limite)
+  max_memory_mb: 1024
+
+# ============================================================================
+# ============================================================================
+# Adapters optionnels
+# ============================================================================
+# Si activé mais dépendance pip manquante : warning au log, adapter ignoré.
+# Pour utiliser browser : pip install playwright && playwright install chromium
+# Pour utiliser desktop : pip install pyautogui pillow
+# ============================================================================
+adapters:
+  browser:
+    enabled: true
+    type: playwright
+    headless: false   # mets true pour mode sans fenêtre (plus rapide, pas visible)
+    # user_agent: "Mozilla/5.0 (Jarvis Agent)"
+  desktop:
+    enabled: false
+    type: pyautogui
+    failsafe: true
+  vision:
+    ocr: noop
+  # ----- Vocal (Vision C) -----
+  # Pour activer le vocal :
+  #   pip install faster-whisper edge-tts
+  # Puis mettre enabled: true sur stt et/ou tts ci-dessous.
+  stt:
+    enabled: false
+    type: whisper
+    model_size: base    # tiny (39M) / base (74M) / small (244M) / medium (769M) / large (1.5G)
+    device: cpu         # cpu ou cuda
+    compute_type: int8  # int8 (CPU rapide), float16 (GPU), float32 (qualité max)
+    language: fr        # null pour auto-détection
+  tts:
+    enabled: false
+    type: edge          # edge-tts : gratuit, voix neurales Microsoft
+    voice: fr-FR-DeniseNeural   # ou fr-FR-HenriNeural (masculin)
+    rate: "+0%"
+    pitch: "+0Hz"
+
+# ============================================================================
+# Authentification
+# ============================================================================
+# - En LOCAL (127.0.0.1) : l'auth est optionnelle par défaut (require_local_auth: false)
+# - En REMOTE (toute autre IP) : l'auth est TOUJOURS obligatoire
+# - Au premier démarrage, un token admin est créé et affiché dans les logs
+#   (sauf si bootstrap_admin_token: false)
+# ============================================================================
+auth:
+  require_local_auth: false
+  tokens_path: auth.json
+  bootstrap_admin_token: true
+
+# ============================================================================
+# Mémoire
+# ============================================================================
+# persistent: true → working (RAM) + episodic (SQLite) combinés.
+#                   Les `remember()` survivent aux restarts.
+# persistent: false → RAM seule (perdu au restart).
+memory:
+  persistent: true
+  sqlite_path: memory.sqlite   # relatif à data_dir
+  working_size: 1000
